@@ -1,5 +1,24 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cmath>
+
+namespace
+{
+constexpr float midCrossoverHz = 3500.0f;
+constexpr float highCrossoverHz = 9000.0f;
+constexpr float pi = juce::MathConstants<float>::pi;
+
+inline float softPeakSafety(float x) noexcept
+{
+    const float magnitude = std::abs(x);
+    if (magnitude <= 0.96f)
+        return x;
+
+    // Smoothly approaches full scale without a hard clipping corner.
+    const float limited = 0.96f + 0.04f * std::tanh((magnitude - 0.96f) * 5.0f);
+    return std::copysign(limited, x);
+}
+}
 
 EC_AIRAudioProcessor::EC_AIRAudioProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -43,29 +62,40 @@ void EC_AIRAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 
     for (int ch = 0; ch < 2; ++ch)
     {
-        midHighPass[ch].prepare(spec);
-        highHighPass[ch].prepare(spec);
-        midHighPass[ch].reset();
-        highHighPass[ch].reset();
+        midHighPass[(size_t) ch].prepare(spec);
+        highHighPass[(size_t) ch].prepare(spec);
+        midHighPass[(size_t) ch].reset();
+        highHighPass[(size_t) ch].reset();
         midEnvelope[(size_t) ch] = 0.0f;
         highEnvelope[(size_t) ch] = 0.0f;
+        midTransient[(size_t) ch] = 0.0f;
+        highTransient[(size_t) ch] = 0.0f;
     }
 
-    attackCoeff = std::exp(-1.0f / (0.005f * static_cast<float>(processingRate)));
-    releaseCoeff = std::exp(-1.0f / (0.090f * static_cast<float>(processingRate)));
+    midAmountSmooth.reset(processingRate, 0.025);
+    highAmountSmooth.reset(processingRate, 0.025);
+    mixSmooth.reset(processingRate, 0.025);
+    outputSmooth.reset(processingRate, 0.025);
+    midAmountSmooth.setCurrentAndTargetValue(midAirParam->load() / 12.0f);
+    highAmountSmooth.setCurrentAndTargetValue(highAirParam->load() / 12.0f);
+    mixSmooth.setCurrentAndTargetValue(mixParam->load() / 100.0f);
+    outputSmooth.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(outputParam->load()));
+
+    attackCoeff = std::exp(-1.0f / (0.004f * static_cast<float>(processingRate)));
+    releaseCoeff = std::exp(-1.0f / (0.115f * static_cast<float>(processingRate)));
+    transientReleaseCoeff = std::exp(-1.0f / (0.035f * static_cast<float>(processingRate)));
     updateFilters(processingRate);
 }
 
 void EC_AIRAudioProcessor::updateFilters(double sampleRate)
 {
-    // The two bands are split at 3.5 kHz and 9 kHz. Mid Air is the
-    // difference between these high-pass paths; High Air is the upper band.
+    // Mid Air occupies the band between 3.5 and 9 kHz; High Air starts at 9 kHz.
     for (int ch = 0; ch < 2; ++ch)
     {
         *midHighPass[(size_t) ch].coefficients =
-            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 3500.0, 0.7071);
+            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, midCrossoverHz, 0.7071);
         *highHighPass[(size_t) ch].coefficients =
-            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 9000.0, 0.7071);
+            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, highCrossoverHz, 0.7071);
     }
 }
 
@@ -78,13 +108,27 @@ float EC_AIRAudioProcessor::smoothEnvelope(float input, float current,
 
 float EC_AIRAudioProcessor::dynamicBandGain(float envelope, float threshold, float ratio) noexcept
 {
-    // Soft-knee style downward compression above the threshold. This keeps
-    // sharp consonants from jumping forward while preserving quieter air.
     if (envelope <= threshold)
         return 1.0f;
+
     const float over = envelope - threshold;
     const float compressed = threshold + over / ratio;
-    return juce::jlimit(0.45f, 1.0f, compressed / juce::jmax(envelope, 1.0e-6f));
+    return juce::jlimit(0.32f, 1.0f, compressed / juce::jmax(envelope, 1.0e-7f));
+}
+
+float EC_AIRAudioProcessor::harmonicResidual(float sample, float drive, float asymmetry) noexcept
+{
+    // Biased, normalized tanh waveshaping creates a controlled blend of even
+    // and odd harmonics. The local linear slope is removed, leaving the
+    // nonlinear harmonic component rather than another static EQ boost.
+    const float bias = asymmetry * 0.16f;
+    const float drivenBias = drive * bias;
+    const float normalization = juce::jmax(0.05f,
+        std::tanh(drive * (1.0f + bias)) - std::tanh(drivenBias));
+    const float shaped = (std::tanh(drive * (sample + bias)) - std::tanh(drivenBias)) / normalization;
+    const float t = std::tanh(drivenBias);
+    const float linearSlope = drive * (1.0f - t * t) / normalization;
+    return shaped - sample * linearSlope;
 }
 
 void EC_AIRAudioProcessor::releaseResources()
@@ -128,12 +172,10 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         return;
     }
 
-    const float mid = midAirParam != nullptr ? midAirParam->load() : 0.0f;
-    const float high = highAirParam != nullptr ? highAirParam->load() : 0.0f;
-    const float wet = juce::jlimit(0.0f, 1.0f, (mixParam != nullptr ? mixParam->load() : 65.0f) / 100.0f);
-    const float outputGain = juce::Decibels::decibelsToGain(outputParam != nullptr ? outputParam->load() : 0.0f);
-    const float midAmount = juce::jlimit(0.0f, 1.0f, mid / 12.0f);
-    const float highAmount = juce::jlimit(0.0f, 1.0f, high / 12.0f);
+    midAmountSmooth.setTargetValue(juce::jlimit(0.0f, 1.0f, midAirParam->load() / 12.0f));
+    highAmountSmooth.setTargetValue(juce::jlimit(0.0f, 1.0f, highAirParam->load() / 12.0f));
+    mixSmooth.setTargetValue(juce::jlimit(0.0f, 1.0f, mixParam->load() / 100.0f));
+    outputSmooth.setTargetValue(juce::Decibels::decibelsToGain(outputParam->load()));
 
     juce::dsp::AudioBlock<float> hostBlock(buffer);
     auto oversampledBlock = oversampling->processSamplesUp(hostBlock);
@@ -149,6 +191,8 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         auto& highFilter = highHighPass[stateIndex];
         float& midEnv = midEnvelope[stateIndex];
         float& highEnv = highEnvelope[stateIndex];
+        float& midFast = midTransient[stateIndex];
+        float& highFast = highTransient[stateIndex];
 
         for (size_t n = 0; n < samples; ++n)
         {
@@ -157,29 +201,41 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float highBand = highFilter.processSample(dry);
             const float midBand = midCumulative - highBand;
 
-            midEnv = smoothEnvelope(std::abs(midBand), midEnv, attackCoeff, releaseCoeff);
-            highEnv = smoothEnvelope(std::abs(highBand), highEnv, attackCoeff, releaseCoeff);
+            const float midAbs = std::abs(midBand);
+            const float highAbs = std::abs(highBand);
+            midEnv = smoothEnvelope(midAbs, midEnv, attackCoeff, releaseCoeff);
+            highEnv = smoothEnvelope(highAbs, highEnv, attackCoeff, releaseCoeff);
+            midFast = smoothEnvelope(midAbs, midFast, attackCoeff, transientReleaseCoeff);
+            highFast = smoothEnvelope(highAbs, highFast, attackCoeff, transientReleaseCoeff);
 
-            const float midControl = dynamicBandGain(midEnv, 0.16f, 2.0f);
-            const float highControl = dynamicBandGain(highEnv, 0.105f, 2.7f);
+            // Adaptive restraint: sustained density and sharp consonant bursts
+            // reduce excitation smoothly instead of pumping or exaggerating sibilance.
+            const float midDensity = dynamicBandGain(midEnv, 0.145f, 2.25f);
+            const float highDensity = dynamicBandGain(highEnv, 0.082f, 3.0f);
+            const float midPeakGuard = dynamicBandGain(midFast, 0.22f, 1.8f);
+            const float highPeakGuard = dynamicBandGain(highFast, 0.115f, 2.5f);
+            const float midControl = juce::jmin(midDensity, 0.35f + 0.65f * midPeakGuard);
+            const float highControl = juce::jmin(highDensity, 0.28f + 0.72f * highPeakGuard);
 
-            // Parallel dynamic air: independent band amounts, gentle lift,
-            // and adaptive restraint on dense high-frequency consonants.
-            const float midLift = midBand * (midAmount * 1.65f) * midControl;
-            const float highLift = highBand * (highAmount * 2.10f) * highControl;
-            const float processed = dry + midLift + highLift;
-            const float mixed = dry * (1.0f - wet) + processed * wet;
-            const float gained = mixed * outputGain;
+            const float midAmount = midAmountSmooth.getNextValue();
+            const float highAmount = highAmountSmooth.getNextValue();
+            const float wet = mixSmooth.getNextValue();
+            const float outputGain = outputSmooth.getNextValue();
 
-            // A smooth safety ceiling avoids abrupt hard clipping.
-            const float magnitude = std::abs(gained);
-            if (magnitude > 0.98f)
-            {
-                const float limited = 0.98f + 0.02f * std::tanh((magnitude - 0.98f) * 8.0f);
-                data[n] = std::copysign(limited, gained);
-            }
-            else
-                data[n] = gained;
+            // The drive follows the knob, while the harmonic return is kept
+            // parallel and level-conscious. Mid emphasizes presence; High adds air.
+            const float midDrive = 1.35f + 3.0f * midAmount;
+            const float highDrive = 1.45f + 3.65f * highAmount;
+            const float midHarmonics = harmonicResidual(midBand, midDrive, 0.42f)
+                                     * (midAmount * 3.4f) * midControl;
+            const float highHarmonics = harmonicResidual(highBand, highDrive, 0.58f)
+                                      * (highAmount * 4.0f) * highControl;
+
+            const float midLift = midBand * (midAmount * 0.82f) * midControl;
+            const float highLift = highBand * (highAmount * 0.92f) * highControl;
+            const float processed = dry + midLift + highLift + midHarmonics + highHarmonics;
+            const float mixed = dry + (processed - dry) * wet;
+            data[n] = softPeakSafety(mixed * outputGain);
         }
     }
 
@@ -207,7 +263,6 @@ bool EC_AIRAudioProcessor::isMidiEffect() const { return false; }
 double EC_AIRAudioProcessor::getTailLengthSeconds() const { return 0.0; }
 int EC_AIRAudioProcessor::getNumPrograms() { return 1; }
 int EC_AIRAudioProcessor::getCurrentProgram() { return 0; }
-void EC_AIRAudioProcessor::setCurrentProgram(int) {}
 const juce::String EC_AIRAudioProcessor::getProgramName(int) { return {}; }
 void EC_AIRAudioProcessor::changeProgramName(int, const juce::String&) {}
 
