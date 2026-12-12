@@ -183,33 +183,39 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const size_t samples = oversampledBlock.getNumSamples();
     float outPeak = 0.0f;
 
-    for (size_t ch = 0; ch < channels; ++ch)
+    // Advance parameter smoothers once per audio frame, then apply the same
+    // values to every channel to preserve stereo image and linked controls.
+    for (size_t n = 0; n < samples; ++n)
     {
-        auto* data = oversampledBlock.getChannelPointer(ch);
-        const size_t stateIndex = juce::jmin(ch, (size_t) 1);
-        auto& midFilter = midHighPass[stateIndex];
-        auto& highFilter = highHighPass[stateIndex];
-        float& midEnv = midEnvelope[stateIndex];
-        float& highEnv = highEnvelope[stateIndex];
-        float& midFast = midTransient[stateIndex];
-        float& highFast = highTransient[stateIndex];
+        const float midAmount = midAmountSmooth.getNextValue();
+        const float highAmount = highAmountSmooth.getNextValue();
+        const float wet = mixSmooth.getNextValue();
+        const float outputGain = outputSmooth.getNextValue();
 
-        for (size_t n = 0; n < samples; ++n)
+        const float midDrive = 1.35f + 3.0f * midAmount;
+        const float highDrive = 1.45f + 3.65f * highAmount;
+
+        for (size_t ch = 0; ch < channels; ++ch)
         {
+            auto* data = oversampledBlock.getChannelPointer(ch);
+            const size_t stateIndex = juce::jmin(ch, (size_t) 1);
             const float dry = data[n];
-            const float midCumulative = midFilter.processSample(dry);
-            const float highBand = highFilter.processSample(dry);
+            const float midCumulative = midHighPass[stateIndex].processSample(dry);
+            const float highBand = highHighPass[stateIndex].processSample(dry);
             const float midBand = midCumulative - highBand;
 
             const float midAbs = std::abs(midBand);
             const float highAbs = std::abs(highBand);
+            float& midEnv = midEnvelope[stateIndex];
+            float& highEnv = highEnvelope[stateIndex];
+            float& midFast = midTransient[stateIndex];
+            float& highFast = highTransient[stateIndex];
+
             midEnv = smoothEnvelope(midAbs, midEnv, attackCoeff, releaseCoeff);
             highEnv = smoothEnvelope(highAbs, highEnv, attackCoeff, releaseCoeff);
             midFast = smoothEnvelope(midAbs, midFast, attackCoeff, transientReleaseCoeff);
             highFast = smoothEnvelope(highAbs, highFast, attackCoeff, transientReleaseCoeff);
 
-            // Adaptive restraint: sustained density and sharp consonant bursts
-            // reduce excitation smoothly instead of pumping or exaggerating sibilance.
             const float midDensity = dynamicBandGain(midEnv, 0.145f, 2.25f);
             const float highDensity = dynamicBandGain(highEnv, 0.082f, 3.0f);
             const float midPeakGuard = dynamicBandGain(midFast, 0.22f, 1.8f);
@@ -217,20 +223,10 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float midControl = juce::jmin(midDensity, 0.35f + 0.65f * midPeakGuard);
             const float highControl = juce::jmin(highDensity, 0.28f + 0.72f * highPeakGuard);
 
-            const float midAmount = midAmountSmooth.getNextValue();
-            const float highAmount = highAmountSmooth.getNextValue();
-            const float wet = mixSmooth.getNextValue();
-            const float outputGain = outputSmooth.getNextValue();
-
-            // The drive follows the knob, while the harmonic return is kept
-            // parallel and level-conscious. Mid emphasizes presence; High adds air.
-            const float midDrive = 1.35f + 3.0f * midAmount;
-            const float highDrive = 1.45f + 3.65f * highAmount;
             const float midHarmonics = harmonicResidual(midBand, midDrive, 0.42f)
                                      * (midAmount * 3.4f) * midControl;
             const float highHarmonics = harmonicResidual(highBand, highDrive, 0.58f)
                                       * (highAmount * 4.0f) * highControl;
-
             const float midLift = midBand * (midAmount * 0.82f) * midControl;
             const float highLift = highBand * (highAmount * 0.92f) * highControl;
             const float processed = dry + midLift + highLift + midHarmonics + highHarmonics;
