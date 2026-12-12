@@ -259,6 +259,7 @@ bool EC_AIRAudioProcessor::isMidiEffect() const { return false; }
 double EC_AIRAudioProcessor::getTailLengthSeconds() const { return 0.0; }
 int EC_AIRAudioProcessor::getNumPrograms() { return 1; }
 int EC_AIRAudioProcessor::getCurrentProgram() { return 0; }
+void EC_AIRAudioProcessor::setCurrentProgram(int) {}
 const juce::String EC_AIRAudioProcessor::getProgramName(int) { return {}; }
 void EC_AIRAudioProcessor::changeProgramName(int, const juce::String&) {}
 
