@@ -14,15 +14,15 @@ EC_AIRAudioProcessor::EC_AIRAudioProcessor()
     bypassParam  = apvts.getRawParameterValue("bypass");
 }
 
-EC_AIRAudioProcessor::~EC_AIRAudioProcessor() {}
+EC_AIRAudioProcessor::~EC_AIRAudioProcessor() = default;
 
 juce::AudioProcessorValueTreeState::ParameterLayout EC_AIRAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("midAir", "Mid Air", 0.0f, 12.0f, 4.8f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("highAir", "High Air", 0.0f, 12.0f, 8.16f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("mix", "Mix", 0.0f, 100.0f, 65.0f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("output", "Output", -12.0f, 12.0f, 6.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("midAir", "Mid Air", juce::NormalisableRange<float>(0.0f, 12.0f, 0.01f), 4.8f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("highAir", "High Air", juce::NormalisableRange<float>(0.0f, 12.0f, 0.01f), 8.16f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("mix", "Mix", juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 65.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("output", "Output", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.01f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterBool>("power", "Power", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>("bypass", "Bypass", false));
     return { params.begin(), params.end() };
@@ -30,104 +30,161 @@ juce::AudioProcessorValueTreeState::ParameterLayout EC_AIRAudioProcessor::create
 
 void EC_AIRAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+    processingRate = sampleRate * 2.0;
+    oversampling = std::make_unique<juce::dsp::Oversampling<float>>(
+        2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+    oversampling->initProcessing(static_cast<size_t>(samplesPerBlock));
+    oversampling->reset();
+
     juce::dsp::ProcessSpec spec;
-    spec.sampleRate = sampleRate;
-    spec.maximumBlockSize = (juce::uint32) samplesPerBlock;
+    spec.sampleRate = processingRate;
+    spec.maximumBlockSize = static_cast<juce::uint32>(samplesPerBlock * 2);
     spec.numChannels = 2;
+
     for (int ch = 0; ch < 2; ++ch)
     {
         midHighPass[ch].prepare(spec);
         highHighPass[ch].prepare(spec);
-        midShelf[ch].prepare(spec);
-        highShelf[ch].prepare(spec);
         midHighPass[ch].reset();
         highHighPass[ch].reset();
-        midShelf[ch].reset();
-        highShelf[ch].reset();
-        // Fresh Air Original: Mid 3.5k / High 7k
-        *midHighPass[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 3500.0);
-        *highHighPass[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 7000.0);
-        *midShelf[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(sampleRate, 6000.0, 0.7f, 1.0f);
-        *highShelf[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(sampleRate, 12000.0, 0.7f, 1.0f);
+        midEnvelope[(size_t) ch] = 0.0f;
+        highEnvelope[(size_t) ch] = 0.0f;
     }
-    lastMidAir = -1.0f;
-    lastHighAir = -1.0f;
-    updateFilters(sampleRate);
+
+    attackCoeff = std::exp(-1.0f / (0.005f * static_cast<float>(processingRate)));
+    releaseCoeff = std::exp(-1.0f / (0.090f * static_cast<float>(processingRate)));
+    updateFilters(processingRate);
 }
 
 void EC_AIRAudioProcessor::updateFilters(double sampleRate)
 {
-    float midAmount = midAirParam != nullptr ? midAirParam->load() : 0.0f;
-    float highAmount = highAirParam != nullptr ? highAirParam->load() : 0.0f;
-    if (std::abs(midAmount - lastMidAir) < 0.001f && std::abs(highAmount - lastHighAir) < 0.001f)
-        return;
-    lastMidAir = midAmount;
-    lastHighAir = highAmount;
-    // ARREGLO FRESH AIR: El High Shelf SI sube con el knob, por eso se escucha el brillo
-    // Antes lo tenias en 1.0f (0dB) por eso no hacia nada
-    float midGain = juce::Decibels::decibelsToGain(midAmount * 0.8f); // Mid: hasta +9.6dB
-    float highGain = juce::Decibels::decibelsToGain(highAmount * 1.2f); // High: hasta +14.4dB EXAGERADO
+    // The two bands are split at 3.5 kHz and 9 kHz. Mid Air is the
+    // difference between these high-pass paths; High Air is the upper band.
     for (int ch = 0; ch < 2; ++ch)
     {
-        *midShelf[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(sampleRate, 5500.0, 0.6f, midGain);
-        *highShelf[ch].coefficients = *juce::dsp::IIR::Coefficients<float>::makeHighShelf(sampleRate, 11000.0, 0.6f, highGain);
+        *midHighPass[(size_t) ch].coefficients =
+            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 3500.0, 0.7071);
+        *highHighPass[(size_t) ch].coefficients =
+            *juce::dsp::IIR::Coefficients<float>::makeHighPass(sampleRate, 9000.0, 0.7071);
     }
 }
 
-void EC_AIRAudioProcessor::releaseResources() {}
+float EC_AIRAudioProcessor::smoothEnvelope(float input, float current,
+                                           float attack, float release) noexcept
+{
+    const float coefficient = input > current ? attack : release;
+    return coefficient * current + (1.0f - coefficient) * input;
+}
+
+float EC_AIRAudioProcessor::dynamicBandGain(float envelope, float threshold, float ratio) noexcept
+{
+    // Soft-knee style downward compression above the threshold. This keeps
+    // sharp consonants from jumping forward while preserving quieter air.
+    if (envelope <= threshold)
+        return 1.0f;
+    const float over = envelope - threshold;
+    const float compressed = threshold + over / ratio;
+    return juce::jlimit(0.45f, 1.0f, compressed / juce::jmax(envelope, 1.0e-6f));
+}
+
+void EC_AIRAudioProcessor::releaseResources()
+{
+    if (oversampling != nullptr)
+        oversampling->reset();
+}
 
 bool EC_AIRAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-        && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+    const auto output = layouts.getMainOutputChannelSet();
+    if (output != juce::AudioChannelSet::mono() && output != juce::AudioChannelSet::stereo())
         return false;
-    if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
-        return false;
-    return true;
-}
-
-// EXCITADOR FRESH AIR - Exagerado
-float EC_AIRAudioProcessor::excite(float x, float amount)
-{
-    if (amount <= 0.001f)
-        return 0.0f;
-    // Drive bien fuerte para que genere armonicos aunque la señal sea chiquita
-    float driven = x * (1.0f + amount * 6.0f);
-    float saturated = std::tanh(driven);
-    // Armonico par = brillo dulce, no distorsion fea
-    float even = saturated * saturated * 0.6f;
-    if (saturated < 0.0f)
-        even = -even;
-    // Armonico impar = presencia
-    float odd = saturated * 0.8f;
-    float exciter = (odd + even * 0.5f) - x * 0.15f;
-    return exciter * amount;
+    return output == layouts.getMainInputChannelSet();
 }
 
 void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    const auto inputs=getTotalNumInputChannels(), outputs=getTotalNumOutputChannels();
-    for(auto i=inputs;i<outputs;++i) buffer.clear(i,0,buffer.getNumSamples());
-    float inPeak=0.0f;
-    for(int ch=0;ch<inputs;++ch){const auto* d=buffer.getReadPointer(ch);for(int n=0;n<buffer.getNumSamples();++n)inPeak=juce::jmax(inPeak,std::abs(d[n]));}
-    inputLevel.store(inputLevel.load()*0.82f+juce::jlimit(0.0f,1.0f,inPeak)*0.18f);
-    const bool bypassed=bypassParam!=nullptr&&bypassParam->load()>0.5f;
-    const bool powered=powerParam!=nullptr&&powerParam->load()>0.5f;
-    if(bypassed||!powered){outputLevel.store(outputLevel.load()*0.82f+juce::jlimit(0.0f,1.0f,inPeak)*0.18f);return;}
-    const float mid=midAirParam?midAirParam->load():0.0f, high=highAirParam?highAirParam->load():0.0f;
-    const float mix=mixParam?mixParam->load()/100.0f:0.65f;
-    const float outGain=outputParam?juce::Decibels::decibelsToGain(outputParam->load()):1.0f;
-    const float midNorm=juce::jlimit(0.0f,1.0f,mid/12.0f), highNorm=juce::jlimit(0.0f,1.0f,high/12.0f);
-    updateFilters(getSampleRate()); float outPeak=0.0f;
-    for(int ch=0;ch<inputs;++ch){auto* d=buffer.getWritePointer(ch);int ci=juce::jmin(ch,1);auto& mh=midHighPass[ci];auto& hh=highHighPass[ci];auto& ms=midShelf[ci];auto& hs=highShelf[ci];
-        for(int n=0;n<buffer.getNumSamples();++n){float dry=d[n],mb=mh.processSample(dry),hb=hh.processSample(dry);
-            float ma=excite(mb*2.0f,midNorm),ha=excite(hb*6.0f,highNorm);
-            float mboost=ms.processSample(dry)-dry,hboost=hs.processSample(dry)-dry;
-            float air=ma*1.2f+ha*2.5f+mboost*0.8f+hboost*1.5f;
-            float wet=dry+air,mixed=dry*(1.0f-mix)+wet*mix;
-            d[n]=juce::jlimit(-1.0f,1.0f,mixed*outGain);outPeak=juce::jmax(outPeak,std::abs(d[n]));}}
-    outputLevel.store(outputLevel.load()*0.82f+juce::jlimit(0.0f,1.0f,outPeak)*0.18f);
+    const int inputs = getTotalNumInputChannels();
+    const int outputs = getTotalNumOutputChannels();
+    const int numSamples = buffer.getNumSamples();
+
+    for (int ch = inputs; ch < outputs; ++ch)
+        buffer.clear(ch, 0, numSamples);
+
+    float inPeak = 0.0f;
+    for (int ch = 0; ch < inputs; ++ch)
+    {
+        const auto* data = buffer.getReadPointer(ch);
+        for (int n = 0; n < numSamples; ++n)
+            inPeak = juce::jmax(inPeak, std::abs(data[n]));
+    }
+    inputLevel.store(inputLevel.load() * 0.82f + juce::jlimit(0.0f, 1.0f, inPeak) * 0.18f);
+
+    const bool bypassed = bypassParam != nullptr && bypassParam->load() > 0.5f;
+    const bool powered = powerParam == nullptr || powerParam->load() > 0.5f;
+    if (bypassed || !powered || oversampling == nullptr)
+    {
+        outputLevel.store(outputLevel.load() * 0.82f + juce::jlimit(0.0f, 1.0f, inPeak) * 0.18f);
+        return;
+    }
+
+    const float mid = midAirParam != nullptr ? midAirParam->load() : 0.0f;
+    const float high = highAirParam != nullptr ? highAirParam->load() : 0.0f;
+    const float wet = juce::jlimit(0.0f, 1.0f, (mixParam != nullptr ? mixParam->load() : 65.0f) / 100.0f);
+    const float outputGain = juce::Decibels::decibelsToGain(outputParam != nullptr ? outputParam->load() : 0.0f);
+    const float midAmount = juce::jlimit(0.0f, 1.0f, mid / 12.0f);
+    const float highAmount = juce::jlimit(0.0f, 1.0f, high / 12.0f);
+
+    juce::dsp::AudioBlock<float> hostBlock(buffer);
+    auto oversampledBlock = oversampling->processSamplesUp(hostBlock);
+    const size_t channels = juce::jmin((size_t) inputs, oversampledBlock.getNumChannels());
+    const size_t samples = oversampledBlock.getNumSamples();
+    float outPeak = 0.0f;
+
+    for (size_t ch = 0; ch < channels; ++ch)
+    {
+        auto* data = oversampledBlock.getChannelPointer(ch);
+        const size_t stateIndex = juce::jmin(ch, (size_t) 1);
+        auto& midFilter = midHighPass[stateIndex];
+        auto& highFilter = highHighPass[stateIndex];
+        float& midEnv = midEnvelope[stateIndex];
+        float& highEnv = highEnvelope[stateIndex];
+
+        for (size_t n = 0; n < samples; ++n)
+        {
+            const float dry = data[n];
+            const float midCumulative = midFilter.processSample(dry);
+            const float highBand = highFilter.processSample(dry);
+            const float midBand = midCumulative - highBand;
+
+            midEnv = smoothEnvelope(std::abs(midBand), midEnv, attackCoeff, releaseCoeff);
+            highEnv = smoothEnvelope(std::abs(highBand), highEnv, attackCoeff, releaseCoeff);
+
+            const float midControl = dynamicBandGain(midEnv, 0.16f, 2.0f);
+            const float highControl = dynamicBandGain(highEnv, 0.105f, 2.7f);
+
+            // Parallel dynamic air: independent band amounts, gentle lift,
+            // and adaptive restraint on dense high-frequency consonants.
+            const float midLift = midBand * (midAmount * 1.65f) * midControl;
+            const float highLift = highBand * (highAmount * 2.10f) * highControl;
+            const float processed = dry + midLift + highLift;
+            const float mixed = dry * (1.0f - wet) + processed * wet;
+            const float gained = mixed * outputGain;
+
+            // A smooth safety ceiling avoids abrupt hard clipping.
+            data[n] = std::tanh(gained * 0.92f) / std::tanh(0.92f);
+        }
+    }
+
+    oversampling->processSamplesDown(hostBlock);
+
+    for (int ch = 0; ch < outputs; ++ch)
+    {
+        const auto* data = buffer.getReadPointer(ch);
+        for (int n = 0; n < numSamples; ++n)
+            outPeak = juce::jmax(outPeak, std::abs(data[n]));
+    }
+    outputLevel.store(outputLevel.load() * 0.82f + juce::jlimit(0.0f, 1.0f, outPeak) * 0.18f);
 }
 
 juce::AudioProcessorEditor* EC_AIRAudioProcessor::createEditor()
