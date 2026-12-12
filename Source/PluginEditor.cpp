@@ -48,7 +48,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     label(brandLabel,"EC  AUDIO",22,blue,false,juce::Justification::centredLeft);
     label(titleLabel,"EC AIR EXCITER",39,blue,true,juce::Justification::centred);
     label(subtitleLabel,"HARMONIC EXCITER  —  ADD AIR & CLARITY",14,textMuted,true,juce::Justification::centred);
-    label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);
+    label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);\n    label(powerLabel,"POWER",10,textMuted,true,juce::Justification::centredLeft);
     presetBox.addItem("Warm & Airy",1);presetBox.addItem("Bright Vocal",2);presetBox.addItem("Open Master",3);presetBox.addItem("Silky Top",4);presetBox.addItem("Airy Acoustic",5);
     presetBox.setSelectedId(1,juce::dontSendNotification);
     presetBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(0xfff0f6fc));presetBox.setColour(juce::ComboBox::textColourId,juce::Colour(0xff3d6a8f));
@@ -70,11 +70,11 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     label(footerLabel,"VERSION 1.0  •  STEREO  •  SAFE SIGNAL PATH",10,textMuted,false,juce::Justification::centred);
     startTimerHz(30);
 }
-EC_AIRAudioProcessorEditor::~EC_AIRAudioProcessorEditor(){stopTimer();setLookAndFeel(nullptr);}
+EC_AIRAudioProcessorEditor::~EC_AIRAudioProcessorEditor(){stopTimer();midAirSlider.setLookAndFeel(nullptr);highAirSlider.setLookAndFeel(nullptr);mixSlider.setLookAndFeel(nullptr);outputSlider.setLookAndFeel(nullptr);setLookAndFeel(nullptr);}
 void EC_AIRAudioProcessorEditor::setupKnob(juce::Slider& s,juce::Label& l,juce::Label& v,const juce::String& name)
 {
     s.setSliderStyle(juce::Slider::RotaryVerticalDrag);s.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
-    s.setRotaryParameters(-juce::MathConstants<float>::halfPi,juce::MathConstants<float>::threeHalvesPi,true);s.setLookAndFeel(&airLNF);addAndMakeVisible(s);
+    s.setRotaryParameters(-juce::MathConstants<float>::halfPi,(juce::MathConstants<float>::pi * 1.5f),true);s.setLookAndFeel(&airLNF);addAndMakeVisible(s);
     l.setText(name,juce::dontSendNotification);l.setFont(juce::FontOptions((name=="Mid Air"||name=="High Air")?22.0f:11.0f,juce::Font::bold));l.setColour(juce::Label::textColourId,textDark);l.setJustificationType(juce::Justification::centred);addAndMakeVisible(l);
     v.setText("0%",juce::dontSendNotification);v.setFont(juce::FontOptions((name=="Mid Air"||name=="High Air")?22.0f:15.0f,juce::Font::bold));v.setColour(juce::Label::textColourId,blue);v.setJustificationType(juce::Justification::centred);addAndMakeVisible(v);
 }
@@ -116,7 +116,7 @@ void EC_AIRAudioProcessorEditor::resized()
     titleLabel.setBounds(90,76,getWidth()-180,52);subtitleLabel.setBounds(90,130,getWidth()-180,25);
     midAirSlider.setBounds(135,174,270,270);highAirSlider.setBounds(515,174,270,270);
     midAirLabel.setBounds(115,438,310,32);highAirLabel.setBounds(495,438,310,32);midAirValue.setBounds(115,468,310,30);highAirValue.setBounds(495,468,310,30);
-    powerButton.setBounds(52,533,58,30);bypassButton.setBounds(125,531,105,34);
+    powerLabel.setBounds(48,535,48,26);powerButton.setBounds(96,533,58,30);bypassButton.setBounds(170,531,105,34);
     mixSlider.setBounds(585,510,82,82);outputSlider.setBounds(750,510,82,82);
     mixLabel.setBounds(565,585,122,15);outputLabel.setBounds(730,585,122,15);mixValue.setBounds(565,600,122,20);outputValue.setBounds(730,600,122,20);
     footerLabel.setBounds(30,665,getWidth()-60,18);
