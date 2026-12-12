@@ -2,7 +2,7 @@ name: Build EC_AIR
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, ec-air-exciter-redesign ]
   workflow_dispatch:
 
 jobs:
