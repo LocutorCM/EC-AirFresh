@@ -37,8 +37,9 @@ private:
     void updateFilters(double processingSampleRate);
     static float smoothEnvelope(float input, float current, float attackCoeff, float releaseCoeff) noexcept;
     static float dynamicBandGain(float envelope, float threshold, float ratio) noexcept;
+    static float harmonicResidual(float sample, float drive, float asymmetry) noexcept;
 
-    // 2x oversampling keeps the nonlinear/dynamic high-frequency path cleaner.
+    // 2x oversampling is applied before nonlinear processing to reduce aliasing.
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
     std::array<juce::dsp::IIR::Filter<float>, 2> midHighPass;
     std::array<juce::dsp::IIR::Filter<float>, 2> highHighPass;
@@ -50,10 +51,18 @@ private:
     std::atomic<float>* powerParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
 
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> midAmountSmooth;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> highAmountSmooth;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> mixSmooth;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputSmooth;
+
     std::array<float, 2> midEnvelope {{0.0f, 0.0f}};
     std::array<float, 2> highEnvelope {{0.0f, 0.0f}};
+    std::array<float, 2> midTransient {{0.0f, 0.0f}};
+    std::array<float, 2> highTransient {{0.0f, 0.0f}};
     float attackCoeff = 0.0f;
     float releaseCoeff = 0.0f;
+    float transientReleaseCoeff = 0.0f;
     double processingRate = 88200.0;
     std::atomic<float> inputLevel { 0.0f };
     std::atomic<float> outputLevel { 0.0f };
