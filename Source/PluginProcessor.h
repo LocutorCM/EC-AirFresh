@@ -28,6 +28,8 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    float getInputLevel() const noexcept { return inputLevel.load(); }
+    float getOutputLevel() const noexcept { return outputLevel.load(); }
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
@@ -45,6 +47,9 @@ private:
     std::atomic<float>* mixParam = nullptr;
     std::atomic<float>* outputParam = nullptr;
     std::atomic<float>* powerParam = nullptr;
+    std::atomic<float>* bypassParam = nullptr;
+    std::atomic<float> inputLevel { 0.0f };
+    std::atomic<float> outputLevel { 0.0f };
 
     // CORREGIDO: Guardan el ultimo valor para no recalcular en cada bloque
     float lastMidAir = -1.0f;
