@@ -47,7 +47,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
         l.setText(t,juce::dontSendNotification);l.setFont(juce::FontOptions(sz,bold?juce::Font::bold:juce::Font::plain));l.setColour(juce::Label::textColourId,col);l.setJustificationType(j);addAndMakeVisible(l);};
     label(brandLabel,"EC  AUDIO",22,blue,false,juce::Justification::centredLeft);
     label(titleLabel,"EC AIR EXCITER",39,blue,true,juce::Justification::centred);
-    label(subtitleLabel,"HARMONIC EXCITER  —  ADD AIR & CLARITY",14,textMuted,true,juce::Justification::centred);
+    label(subtitleLabel,"DYNAMIC AIR PROCESSOR  —  ADD PRESENCE & CLARITY",14,textMuted,true,juce::Justification::centred);
     label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);
     label(powerLabel,"POWER",10,textMuted,true,juce::Justification::centredLeft);
     presetBox.addItem("Warm & Airy",1);presetBox.addItem("Bright Vocal",2);presetBox.addItem("Open Master",3);presetBox.addItem("Silky Top",4);presetBox.addItem("Airy Acoustic",5);
@@ -68,7 +68,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     bypassButton.setColour(juce::TextButton::textColourOffId,textMuted);bypassButton.setColour(juce::TextButton::textColourOnId,juce::Colour(0xffa33a3a));
     addAndMakeVisible(bypassButton);
     bypassAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(audioProcessor.apvts,"bypass",bypassButton);
-    label(footerLabel,"VERSION 1.0  •  STEREO  •  SAFE SIGNAL PATH",10,textMuted,false,juce::Justification::centred);
+    label(footerLabel,"DYNAMIC AIR  •  STEREO  •  SAFE OVERSAMPLING 2X",10,textMuted,false,juce::Justification::centred);
     startTimerHz(30);
 }
 EC_AIRAudioProcessorEditor::~EC_AIRAudioProcessorEditor(){stopTimer();midAirSlider.setLookAndFeel(nullptr);highAirSlider.setLookAndFeel(nullptr);mixSlider.setLookAndFeel(nullptr);outputSlider.setLookAndFeel(nullptr);setLookAndFeel(nullptr);}
