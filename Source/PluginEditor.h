@@ -23,7 +23,7 @@ private:
     juce::ToggleButton powerButton;
     juce::TextButton bypassButton;
     juce::ComboBox presetBox;
-    juce::Label brandLabel, titleLabel, subtitleLabel, presetLabel;
+    juce::Label brandLabel, titleLabel, subtitleLabel, presetLabel, powerLabel;
     juce::Label midAirLabel, midAirValue, highAirLabel, highAirValue;
     juce::Label mixLabel, mixValue, outputLabel, outputValue, footerLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> midAirAttachment, highAirAttachment, mixAttachment, outputAttachment;
