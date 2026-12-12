@@ -1,31 +1,27 @@
-# EC AIR EXCITER - by EC AUDIO - macOS Only
+# EC AIR EXCITER — EC AUDIO
 
-Excitador armónico estilo Fresh Air, estética clara EC AUDIO.
+Harmonic air and clarity processor for macOS, built with JUCE 8.0.8.
 
-## Features
-- **MID AIR:** Presencia 2kHz - 8kHz. Default +2.4 dB
-- **HIGH AIR:** Brillo aéreo 10kHz - 20kHz. Default +4.1 dB
-- **MIX:** 0 - 100%. Default 65%
-- **OUTPUT:** -24dB a +12dB. Default -0.5 dB
-- **POWER / BYPASS**
-- **PRESET:** Warm & Airy (default)
-- **OVERSAMPLE 2x + SAFE**
+## Controls
+- **MID AIR** — adjustable upper-mid harmonic excitation (0–12 dB internal range; displayed as 0–100%).
+- **HIGH AIR** — adjustable high-frequency harmonic excitation (0–12 dB internal range; displayed as 0–100%).
+- **MIX** — dry/wet blend (0–100%).
+- **OUTPUT** — output trim (-12 to +12 dB; displayed as 0–100%).
+- **POWER** — enables or disables processing.
+- **BYPASS** — independent host-automatable bypass.
+- **PRESET** — Warm & Airy, Bright Vocal, Open Master, Silky Top and Airy Acoustic.
 
-## Compilar en GitHub - Solo Mac
-1. Sube este repo a GitHub
-2. Ve a **Actions** -> Espera 3-5 min
-3. Descarga Artifact: `EC-AIR-macOS-VST3-AU`
+## Formats and compatibility
+- Audio Unit (AU), VST3 and Standalone.
+- macOS 12 Monterey or later.
+- Universal architecture (Intel x86_64 and Apple Silicon arm64).
 
-## Instalación macOS
-- **VST3:** `~/Library/Audio/Plug-Ins/VST3/EC AIR EXCITER.vst3`
-- **AU:** `~/Library/Audio/Plug-Ins/Components/EC AIR EXCITER.component`
+## Build
+GitHub Actions builds the AU, VST3 and Standalone targets. The workflow packages available formats in a ZIP artifact named `EC_AIR_macOS_12_Plus_Universal`.
 
-## Presets
-- Warm & Airy (Default) - Mid +2.4dB / High +4.1dB / Mix 65%
-- Vocal Air
-- Master Shine
-- Drum Air
-- Solo High Air
+## Installation
+- AU: `~/Library/Audio/Plug-Ins/Components/`
+- VST3: `~/Library/Audio/Plug-Ins/VST3/`
 
-## Versión
-v1.0.0 - EC AUDIO 2026 - macOS Only
+## Notes
+The interface includes live input/output activity traces driven by the plugin's signal-level measurements. The current DSP path does not advertise oversampling; that feature should only be enabled after a dedicated oversampling implementation and validation.
