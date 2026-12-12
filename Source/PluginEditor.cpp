@@ -48,7 +48,8 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     label(brandLabel,"EC  AUDIO",22,blue,false,juce::Justification::centredLeft);
     label(titleLabel,"EC AIR EXCITER",39,blue,true,juce::Justification::centred);
     label(subtitleLabel,"HARMONIC EXCITER  —  ADD AIR & CLARITY",14,textMuted,true,juce::Justification::centred);
-    label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);\n    label(powerLabel,"POWER",10,textMuted,true,juce::Justification::centredLeft);
+    label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);
+    label(powerLabel,"POWER",10,textMuted,true,juce::Justification::centredLeft);
     presetBox.addItem("Warm & Airy",1);presetBox.addItem("Bright Vocal",2);presetBox.addItem("Open Master",3);presetBox.addItem("Silky Top",4);presetBox.addItem("Airy Acoustic",5);
     presetBox.setSelectedId(1,juce::dontSendNotification);
     presetBox.setColour(juce::ComboBox::backgroundColourId,juce::Colour(0xfff0f6fc));presetBox.setColour(juce::ComboBox::textColourId,juce::Colour(0xff3d6a8f));
@@ -65,7 +66,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     bypassButton.setButtonText("BYPASS");bypassButton.setClickingTogglesState(true);
     bypassButton.setColour(juce::TextButton::buttonColourId,juce::Colour(0xffeef3f8));bypassButton.setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xffffd9d9));
     bypassButton.setColour(juce::TextButton::textColourOffId,textMuted);bypassButton.setColour(juce::TextButton::textColourOnId,juce::Colour(0xffa33a3a));
-    bypassButton.setColour(juce::TextButton::outlineColourId,juce::Colour(0xffd0dbe6));addAndMakeVisible(bypassButton);
+    addAndMakeVisible(bypassButton);
     bypassAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(audioProcessor.apvts,"bypass",bypassButton);
     label(footerLabel,"VERSION 1.0  •  STEREO  •  SAFE SIGNAL PATH",10,textMuted,false,juce::Justification::centred);
     startTimerHz(30);
