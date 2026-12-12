@@ -172,7 +172,14 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float gained = mixed * outputGain;
 
             // A smooth safety ceiling avoids abrupt hard clipping.
-            const float magnitude = std::abs(gained);\n            if (magnitude > 0.98f)\n            {\n                const float limited = 0.98f + 0.02f * std::tanh((magnitude - 0.98f) * 8.0f);\n                data[n] = std::copysign(limited, gained);\n            }\n            else\n                data[n] = gained;
+            const float magnitude = std::abs(gained);
+            if (magnitude > 0.98f)
+            {
+                const float limited = 0.98f + 0.02f * std::tanh((magnitude - 0.98f) * 8.0f);
+                data[n] = std::copysign(limited, gained);
+            }
+            else
+                data[n] = gained;
         }
     }
 
