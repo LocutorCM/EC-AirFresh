@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <memory>
 
 class EC_AIRAudioProcessor : public juce::AudioProcessor
 {
@@ -33,14 +34,14 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
-    // CORREGIDO: Esto es lo que faltaba para que no se caiga al abrir en Monterey
-    // Antes recreabas los coeficientes en processBlock, ahora solo cuando cambia el knob
-    void updateFilters(double sampleRate);
+    void updateFilters(double processingSampleRate);
+    static float smoothEnvelope(float input, float current, float attackCoeff, float releaseCoeff) noexcept;
+    static float dynamicBandGain(float envelope, float threshold, float ratio) noexcept;
 
+    // 2x oversampling keeps the nonlinear/dynamic high-frequency path cleaner.
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
     std::array<juce::dsp::IIR::Filter<float>, 2> midHighPass;
     std::array<juce::dsp::IIR::Filter<float>, 2> highHighPass;
-    std::array<juce::dsp::IIR::Filter<float>, 2> midShelf;
-    std::array<juce::dsp::IIR::Filter<float>, 2> highShelf;
 
     std::atomic<float>* midAirParam = nullptr;
     std::atomic<float>* highAirParam = nullptr;
@@ -48,14 +49,14 @@ private:
     std::atomic<float>* outputParam = nullptr;
     std::atomic<float>* powerParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
+
+    std::array<float, 2> midEnvelope {{0.0f, 0.0f}};
+    std::array<float, 2> highEnvelope {{0.0f, 0.0f}};
+    float attackCoeff = 0.0f;
+    float releaseCoeff = 0.0f;
+    double processingRate = 88200.0;
     std::atomic<float> inputLevel { 0.0f };
     std::atomic<float> outputLevel { 0.0f };
-
-    // CORREGIDO: Guardan el ultimo valor para no recalcular en cada bloque
-    float lastMidAir = -1.0f;
-    float lastHighAir = -1.0f;
-
-    float excite(float x, float amount);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EC_AIRAudioProcessor)
 };
