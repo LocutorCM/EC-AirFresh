@@ -45,10 +45,10 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     setLookAndFeel(&airLNF); setSize(920,690);
     auto label=[this](juce::Label& l,const juce::String& t,float sz,juce::Colour col,bool bold,juce::Justification j){
         l.setText(t,juce::dontSendNotification);l.setFont(juce::FontOptions(sz,bold?juce::Font::bold:juce::Font::plain));l.setColour(juce::Label::textColourId,col);l.setJustificationType(j);addAndMakeVisible(l);};
-    label(brandLabel,"EC  AUDIO",22,blue,false,juce::Justification::centredLeft);
-    label(titleLabel,"EC AIR EXCITER",39,blue,true,juce::Justification::centred);
-    label(subtitleLabel,"DYNAMIC AIR PROCESSOR  —  ADD PRESENCE & CLARITY",14,textMuted,true,juce::Justification::centred);
-    label(presetLabel,"PRESET",10,textMuted,true,juce::Justification::centredRight);
+    label(brandLabel,"EC  AUDIO",34,blue,false,juce::Justification::centredLeft);
+    label(titleLabel,"EC AIR EXCITER",52,blue,true,juce::Justification::centred);
+    label(subtitleLabel,"HARMONIC EXCITER — ADD AIR & CLARITY",21,textMuted,true,juce::Justification::centred);
+    label(presetLabel,"Preset:",17,textMuted,false,juce::Justification::centredRight);
     label(powerLabel,"POWER",10,textMuted,true,juce::Justification::centredLeft);
     presetBox.addItem("Warm & Airy",1);presetBox.addItem("Bright Vocal",2);presetBox.addItem("Open Master",3);presetBox.addItem("Silky Top",4);presetBox.addItem("Airy Acoustic",5);
     presetBox.setSelectedId(1,juce::dontSendNotification);
@@ -68,7 +68,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
     bypassButton.setColour(juce::TextButton::textColourOffId,textMuted);bypassButton.setColour(juce::TextButton::textColourOnId,juce::Colour(0xffa33a3a));
     addAndMakeVisible(bypassButton);
     bypassAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(audioProcessor.apvts,"bypass",bypassButton);
-    label(footerLabel,"DYNAMIC AIR  •  STEREO  •  SAFE OVERSAMPLING 2X",10,textMuted,false,juce::Justification::centred);
+    label(footerLabel,"VERSION 1.0  •  48kHz  •  STEREO                         SAFE  •  OVERSAMPLE 2x",13,textMuted,false,juce::Justification::centred);
     startTimerHz(30);
 }
 EC_AIRAudioProcessorEditor::~EC_AIRAudioProcessorEditor(){stopTimer();midAirSlider.setLookAndFeel(nullptr);highAirSlider.setLookAndFeel(nullptr);mixSlider.setLookAndFeel(nullptr);outputSlider.setLookAndFeel(nullptr);setLookAndFeel(nullptr);}
@@ -113,12 +113,12 @@ void EC_AIRAudioProcessorEditor::paint(juce::Graphics& g)
 }
 void EC_AIRAudioProcessorEditor::resized()
 {
-    brandLabel.setBounds(42,22,250,38);presetLabel.setBounds(600,25,65,28);presetBox.setBounds(670,22,205,34);
-    titleLabel.setBounds(90,76,getWidth()-180,52);subtitleLabel.setBounds(90,130,getWidth()-180,25);
-    midAirSlider.setBounds(135,174,270,270);highAirSlider.setBounds(515,174,270,270);
-    midAirLabel.setBounds(115,438,310,32);highAirLabel.setBounds(495,438,310,32);midAirValue.setBounds(115,468,310,30);highAirValue.setBounds(495,468,310,30);
-    powerLabel.setBounds(48,535,48,26);powerButton.setBounds(96,533,58,30);bypassButton.setBounds(170,531,105,34);
-    mixSlider.setBounds(585,510,82,82);outputSlider.setBounds(750,510,82,82);
-    mixLabel.setBounds(565,585,122,15);outputLabel.setBounds(730,585,122,15);mixValue.setBounds(565,600,122,20);outputValue.setBounds(730,600,122,20);
-    footerLabel.setBounds(30,665,getWidth()-60,18);
+    brandLabel.setBounds(42,22,250,38);presetLabel.setBounds(590,22,70,38);presetBox.setBounds(662,22,220,38);
+    titleLabel.setBounds(40,82,getWidth()-80,60);subtitleLabel.setBounds(40,145,getWidth()-80,32);
+    midAirSlider.setBounds(116,185,268,268);highAirSlider.setBounds(536,185,268,268);
+    midAirLabel.setBounds(96,470,308,40);highAirLabel.setBounds(516,470,308,40);midAirValue.setBounds(96,510,308,36);highAirValue.setBounds(516,510,308,36);
+    powerLabel.setBounds(48,568,54,28);powerButton.setBounds(104,568,54,28);bypassButton.setBounds(170,565,105,34);
+    mixSlider.setBounds(590,552,54,54);outputSlider.setBounds(760,552,54,54);
+    mixLabel.setBounds(560,610,114,20);outputLabel.setBounds(730,610,114,20);mixValue.setBounds(560,630,114,24);outputValue.setBounds(730,630,114,24);
+    footerLabel.setBounds(30,660,getWidth()-60,22);
 }
