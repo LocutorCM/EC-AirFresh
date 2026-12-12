@@ -22,7 +22,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EC_AIRAudioProcessor::create
     params.push_back(std::make_unique<juce::AudioParameterFloat>("midAir", "Mid Air", juce::NormalisableRange<float>(0.0f, 12.0f, 0.01f), 4.8f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("highAir", "High Air", juce::NormalisableRange<float>(0.0f, 12.0f, 0.01f), 8.16f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("mix", "Mix", juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 65.0f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("output", "Output", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.01f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("output", "Output", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.01f), 6.0f));
     params.push_back(std::make_unique<juce::AudioParameterBool>("power", "Power", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>("bypass", "Bypass", false));
     return { params.begin(), params.end() };
@@ -172,7 +172,7 @@ void EC_AIRAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             const float gained = mixed * outputGain;
 
             // A smooth safety ceiling avoids abrupt hard clipping.
-            data[n] = std::tanh(gained * 0.92f) / std::tanh(0.92f);
+            const float magnitude = std::abs(gained);\n            if (magnitude > 0.98f)\n            {\n                const float limited = 0.98f + 0.02f * std::tanh((magnitude - 0.98f) * 8.0f);\n                data[n] = std::copysign(limited, gained);\n            }\n            else\n                data[n] = gained;
         }
     }
 
