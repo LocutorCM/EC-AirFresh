@@ -12,24 +12,62 @@ AirLookAndFeel::AirLookAndFeel()
 }
 void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider& slider)
 {
-    auto b=juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h).reduced(9.0f);
-    const float r=juce::jmin(b.getWidth(),b.getHeight())*0.5f, start=-juce::MathConstants<float>::halfPi;
-    auto c=b.getCentre(); const float end=start+juce::MathConstants<float>::twoPi*juce::jlimit(0.0f,1.0f,pos);
-    g.setColour(juce::Colour(0x1d477aa8)); g.fillEllipse(c.x-r+4,c.y-r+8,r*2,r*2);
-    g.setColour(juce::Colour(0x44a8c8e8)); g.drawEllipse(c.x-r,c.y-r,r*2,r*2,13.0f);
-    if(slider.isEnabled() && pos>0.001f) {
-        juce::Path arc; arc.addCentredArc(c.x,c.y,r,r,0.0f,start,end,true);
-        g.setColour(cyan.withAlpha(0.22f)); g.strokePath(arc,juce::PathStrokeType(21.0f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-        g.setColour(cyan); g.strokePath(arc,juce::PathStrokeType(12.0f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    const float value = slider.isEnabled() ? juce::jlimit(0.0f, 1.0f, pos) : 0.0f;
+    auto bounds = juce::Rectangle<float>((float)x, (float)y, (float)w, (float)h);
+    auto centre = bounds.getCentre();
+    const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f - 9.0f;
+    const float startAngle = -juce::MathConstants<float>::halfPi;
+    const float endAngle = startAngle + juce::MathConstants<float>::twoPi * value;
+
+    // Full 360-degree inactive ring, matching the HTML conic-gradient track.
+    g.setColour(juce::Colour(0x3ab4cde1));
+    g.drawEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 14.0f);
+
+    // Filled arc grows from the top and can continue all the way around to 360 degrees.
+    if (value > 0.0001f)
+    {
+        juce::Path arc;
+        arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f,
+                          startAngle, endAngle, true);
+        g.setColour(cyan.withAlpha(0.10f + value * 0.10f));
+        g.strokePath(arc, juce::PathStrokeType(38.0f, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+        g.setColour(cyan.withAlpha(0.28f + value * 0.24f));
+        g.strokePath(arc, juce::PathStrokeType(24.0f, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+        g.setColour(cyan);
+        g.strokePath(arc, juce::PathStrokeType(14.0f, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
     }
-    auto face=b.reduced(18.0f);
-    juce::ColourGradient grad(juce::Colours::white,face.getX()+face.getWidth()*0.28f,face.getY()+face.getHeight()*0.18f,juce::Colour(0xff8fb7dc),face.getRight(),face.getBottom(),true);
-    g.setGradientFill(grad); g.fillEllipse(face); g.setColour(juce::Colour(0x88ffffff)); g.drawEllipse(face.reduced(2.0f),2.0f);
-    auto inner=face.reduced(face.getWidth()*0.16f); g.setColour(juce::Colour(0x1b477aa8)); g.fillEllipse(inner);
-    const float a=start+pos*juce::MathConstants<float>::twoPi, ir=r*0.67f;
-    juce::Point<float> tip(c.x+std::cos(a)*ir,c.y+std::sin(a)*ir);
-    g.setColour(cyan); g.drawLine(c.x,c.y,tip.x,tip.y,5.0f); g.fillEllipse(tip.x-5,tip.y-5,10,10);
-    g.setColour(juce::Colour(0x55ffffff)); g.fillEllipse(face.getX()+face.getWidth()*0.18f,face.getY()+face.getHeight()*0.12f,face.getWidth()*0.38f,face.getHeight()*0.16f);
+
+    // Pale blue knob face, inset inside the luminous ring.
+    auto face = bounds.reduced(23.0f);
+    juce::ColourGradient faceGradient(juce::Colour(0xffffffff),
+        face.getX() + face.getWidth() * 0.28f, face.getY() + face.getHeight() * 0.18f,
+        juce::Colour(0xff7aa9d3), face.getRight(), face.getBottom(), true);
+    g.setGradientFill(faceGradient);
+    g.fillEllipse(face);
+    g.setColour(juce::Colour(0x88ffffff));
+    g.drawEllipse(face.reduced(2.0f), 2.0f);
+    g.setColour(juce::Colour(0x28607fa0));
+    g.drawEllipse(face.reduced(5.0f), 1.0f);
+
+    // Subtle centre shading and a clear pointer.
+    auto inner = face.reduced(face.getWidth() * 0.16f);
+    g.setColour(juce::Colour(0x1b477aa8));
+    g.fillEllipse(inner);
+    const float pointerAngle = startAngle - juce::MathConstants<float>::pi * 0.25f
+                               + value * juce::MathConstants<float>::pi * 1.5f;
+    const float pointerRadius = radius * 0.70f;
+    juce::Point<float> pointer(centre.x + std::cos(pointerAngle) * pointerRadius,
+                               centre.y + std::sin(pointerAngle) * pointerRadius);
+    g.setColour(cyan);
+    g.drawLine(centre.x, centre.y, pointer.x, pointer.y, 5.0f);
+    g.fillEllipse(pointer.x - 4.0f, pointer.y - 4.0f, 8.0f, 8.0f);
+    g.setColour(juce::Colour(0x55ffffff));
+    g.fillEllipse(face.getX() + face.getWidth() * 0.18f,
+                  face.getY() + face.getHeight() * 0.12f,
+                  face.getWidth() * 0.38f, face.getHeight() * 0.16f);
 }
 void AirLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool, bool)
 {
