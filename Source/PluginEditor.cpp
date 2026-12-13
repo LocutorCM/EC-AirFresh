@@ -42,7 +42,7 @@ void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
                 // A very small traveling ripple gives the indicator motion without
                 // using the audio input level. Integer cycles keep the 100% join seamless.
                 const float ripple = 1.15f * std::sin(progress * juce::MathConstants<float>::twoPi * 8.0f
-                                                       - phase * 1.8f);
+                                                       - animationPhase * 1.8f);
                 const float r = radius + ripple;
                 const juce::Point<float> point(centre.x + std::cos(angle) * r,
                                                centre.y + std::sin(angle) * r);
@@ -158,7 +158,7 @@ void EC_AIRAudioProcessorEditor::timerCallback()
     const auto* bypass = audioProcessor.apvts.getRawParameterValue("bypass");
     audioActive = (power == nullptr || power->load() > 0.5f)
                && (bypass == nullptr || bypass->load() < 0.5f);
-    phase+=0.045f;repaint();
+    phase+=0.045f;airLNF.setAnimationPhase(phase);repaint();
 }
 void EC_AIRAudioProcessorEditor::drawWaveform(juce::Graphics& g,juce::Rectangle<float> a)
 {
