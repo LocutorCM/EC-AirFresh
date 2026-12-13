@@ -29,6 +29,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> midAirAttachment, highAirAttachment, mixAttachment, outputAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> powerAttachment, bypassAttachment;
     float inputLevel = 0.0f, outputLevel = 0.0f, phase = 0.0f;
+    bool audioActive = true;
     void setupKnob(juce::Slider&, juce::Label&, juce::Label&, const juce::String&);
     void applyPreset(int);
     void drawWaveform(juce::Graphics&, juce::Rectangle<float>);
