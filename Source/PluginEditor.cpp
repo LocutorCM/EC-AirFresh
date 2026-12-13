@@ -16,33 +16,48 @@ void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
     auto bounds = juce::Rectangle<float>((float)x, (float)y, (float)w, (float)h);
     auto centre = bounds.getCentre();
     const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f - 9.0f;
-    const float startAngle = -juce::MathConstants<float>::halfPi;
+    // Air controls use a complete 360-degree value arc. The pointer and arc share
+    // the same starting angle; at 100% the animated trace closes into a circle.
+    const float startAngle = -juce::MathConstants<float>::pi * 0.75f;
     const float endAngle = startAngle + juce::MathConstants<float>::twoPi * value;
-
     const bool compactControl = slider.getName() == "MIX" || slider.getName() == "OUTPUT";
-    const float ringWidth = compactControl ? 0.0f : 2.6f;
 
-    // Mid/High Air: slim 360-degree indicator with a restrained, studio-style glow.
-    // Mix/Output: deliberately no neon ring.
     if (!compactControl)
     {
-        g.setColour(juce::Colour(0x3ab4cde1));
-        g.drawEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.2f);
+        g.setColour(juce::Colour(0x334a86ad));
+        g.drawEllipse(centre.x - radius, centre.y - radius,
+                      radius * 2.0f, radius * 2.0f, 1.15f);
 
         if (value > 0.0001f)
         {
-            juce::Path arc;
-            arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f,
-                              startAngle, endAngle, true);
-            g.setColour(cyan.withAlpha(0.12f + value * 0.08f));
-            g.strokePath(arc, juce::PathStrokeType(7.0f, juce::PathStrokeType::curved,
-                                                   juce::PathStrokeType::rounded));
-            g.setColour(cyan.withAlpha(0.30f + value * 0.18f));
-            g.strokePath(arc, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved,
-                                                   juce::PathStrokeType::rounded));
-            g.setColour(cyan);
-            g.strokePath(arc, juce::PathStrokeType(ringWidth, juce::PathStrokeType::curved,
-                                                   juce::PathStrokeType::rounded));
+            juce::Path animatedArc;
+            constexpr int segments = 180;
+            for (int i = 0; i <= segments; ++i)
+            {
+                const float progress = static_cast<float>(i) / static_cast<float>(segments);
+                if (progress > value)
+                    break;
+
+                const float angle = startAngle + juce::MathConstants<float>::twoPi * progress;
+                // A very small traveling ripple gives the indicator motion without
+                // using the audio input level. Integer cycles keep the 100% join seamless.
+                const float ripple = 1.15f * std::sin(progress * juce::MathConstants<float>::twoPi * 8.0f
+                                                       - phase * 1.8f);
+                const float r = radius + ripple;
+                const juce::Point<float> point(centre.x + std::cos(angle) * r,
+                                               centre.y + std::sin(angle) * r);
+                if (i == 0)
+                    animatedArc.startNewSubPath(point);
+                else
+                    animatedArc.lineTo(point);
+            }
+
+            g.setColour(cyan.withAlpha(0.16f));
+            g.strokePath(animatedArc, juce::PathStrokeType(5.0f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
+            g.setColour(cyan.withAlpha(0.78f));
+            g.strokePath(animatedArc, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
         }
     }
 
@@ -62,8 +77,7 @@ void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
     auto inner = face.reduced(face.getWidth() * 0.16f);
     g.setColour(juce::Colour(0x1b477aa8));
     g.fillEllipse(inner);
-    const float pointerAngle = startAngle - juce::MathConstants<float>::pi * 0.25f
-                               + value * juce::MathConstants<float>::pi * 1.5f;
+    const float pointerAngle = startAngle + value * juce::MathConstants<float>::twoPi;
     const float pointerRadius = compactControl ? face.getWidth() * 0.34f : radius * 0.70f;
     juce::Point<float> pointer(centre.x + std::cos(pointerAngle) * pointerRadius,
                                centre.y + std::sin(pointerAngle) * pointerRadius);
@@ -139,14 +153,21 @@ void EC_AIRAudioProcessorEditor::timerCallback()
     highAirValue.setText(juce::String(pct((float)highAirSlider.getValue(),0,12))+"%",juce::dontSendNotification);
     mixValue.setText(juce::String((int)std::round(mixSlider.getValue()))+"%",juce::dontSendNotification);
     outputValue.setText(juce::String(pct((float)outputSlider.getValue(),-12,12))+"%",juce::dontSendNotification);
-    inputLevel=audioProcessor.getInputLevel();outputLevel=audioProcessor.getOutputLevel();phase+=0.045f;repaint();
+    inputLevel=audioProcessor.getInputLevel();outputLevel=audioProcessor.getOutputLevel();
+    const auto* power = audioProcessor.apvts.getRawParameterValue("power");
+    const auto* bypass = audioProcessor.apvts.getRawParameterValue("bypass");
+    audioActive = (power == nullptr || power->load() > 0.5f)
+               && (bypass == nullptr || bypass->load() < 0.5f);
+    phase+=0.045f;repaint();
 }
 void EC_AIRAudioProcessorEditor::drawWaveform(juce::Graphics& g,juce::Rectangle<float> a)
 {
     g.setColour(juce::Colour(0x22a9c9e5));g.drawLine(a.getX(),a.getBottom(),a.getRight(),a.getBottom(),1);
     auto trace=[&](float level,float offset,juce::Colour col){juce::Path p;float cy=a.getCentreY(),amp=juce::jlimit(2.0f,a.getHeight()*0.4f,level*a.getHeight()+2.0f);p.startNewSubPath(a.getX(),cy);
         for(int x=1;x<=(int)a.getWidth();++x){float t=x*0.055f+phase+offset,env=0.35f+0.65f*std::abs(std::sin(x*0.006f+offset));p.lineTo(a.getX()+x,cy+std::sin(t)*amp*env+std::sin(t*2.7f)*amp*0.18f);}
-        g.setColour(col.withAlpha(0.18f));g.strokePath(p,juce::PathStrokeType(5));g.setColour(col);g.strokePath(p,juce::PathStrokeType(1.8f));};
+        const auto traceColour = audioActive ? col : juce::Colour(0xff929da7);
+        g.setColour(traceColour.withAlpha(audioActive ? 0.18f : 0.10f));g.strokePath(p,juce::PathStrokeType(5));
+        g.setColour(traceColour);g.strokePath(p,juce::PathStrokeType(1.8f));};
     trace(inputLevel,0,juce::Colour(0xff5aa8dd));trace(outputLevel,1.1f,juce::Colour(0xff43b9e8));
 }
 void EC_AIRAudioProcessorEditor::paint(juce::Graphics& g)
@@ -162,9 +183,9 @@ void EC_AIRAudioProcessorEditor::resized()
     brandLabel.setBounds(42,22,250,38);presetLabel.setBounds(590,22,70,38);presetBox.setBounds(662,22,220,38);
     titleLabel.setBounds(40,82,getWidth()-80,60);subtitleLabel.setBounds(40,145,getWidth()-80,32);
     midAirSlider.setBounds(116,185,268,268);highAirSlider.setBounds(536,185,268,268);
-    midAirLabel.setBounds(96,470,308,40);highAirLabel.setBounds(516,470,308,40);midAirValue.setBounds(96,510,308,36);highAirValue.setBounds(516,510,308,36);
+    midAirLabel.setBounds(96,442,308,40);highAirLabel.setBounds(516,442,308,40);midAirValue.setBounds(96,482,308,36);highAirValue.setBounds(516,482,308,36);
     powerLabel.setBounds(48,530,54,28);powerButton.setBounds(104,530,54,28);bypassButton.setBounds(170,527,105,34);
     mixSlider.setBounds(590,514,54,54);outputSlider.setBounds(760,514,54,54);
-    mixLabel.setBounds(560,572,114,20);outputLabel.setBounds(730,572,114,20);mixValue.setBounds(560,592,114,24);outputValue.setBounds(730,592,114,24);
+    mixLabel.setBounds(560,561,114,20);outputLabel.setBounds(730,561,114,20);mixValue.setBounds(560,581,114,24);outputValue.setBounds(730,581,114,24);
     footerLabel.setBounds(30,660,getWidth()-60,22);
 }
