@@ -19,29 +19,35 @@ void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
     const float startAngle = -juce::MathConstants<float>::halfPi;
     const float endAngle = startAngle + juce::MathConstants<float>::twoPi * value;
 
-    // Full 360-degree inactive ring, matching the HTML conic-gradient track.
-    g.setColour(juce::Colour(0x3ab4cde1));
-    g.drawEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 14.0f);
+    const bool compactControl = slider.getName() == "MIX" || slider.getName() == "OUTPUT";
+    const float ringWidth = compactControl ? 0.0f : 2.6f;
 
-    // Filled arc grows from the top and can continue all the way around to 360 degrees.
-    if (value > 0.0001f)
+    // Mid/High Air: slim 360-degree indicator with a restrained, studio-style glow.
+    // Mix/Output: deliberately no neon ring.
+    if (!compactControl)
     {
-        juce::Path arc;
-        arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f,
-                          startAngle, endAngle, true);
-        g.setColour(cyan.withAlpha(0.10f + value * 0.10f));
-        g.strokePath(arc, juce::PathStrokeType(38.0f, juce::PathStrokeType::curved,
-                                               juce::PathStrokeType::rounded));
-        g.setColour(cyan.withAlpha(0.28f + value * 0.24f));
-        g.strokePath(arc, juce::PathStrokeType(24.0f, juce::PathStrokeType::curved,
-                                               juce::PathStrokeType::rounded));
-        g.setColour(cyan);
-        g.strokePath(arc, juce::PathStrokeType(14.0f, juce::PathStrokeType::curved,
-                                               juce::PathStrokeType::rounded));
+        g.setColour(juce::Colour(0x3ab4cde1));
+        g.drawEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.2f);
+
+        if (value > 0.0001f)
+        {
+            juce::Path arc;
+            arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f,
+                              startAngle, endAngle, true);
+            g.setColour(cyan.withAlpha(0.12f + value * 0.08f));
+            g.strokePath(arc, juce::PathStrokeType(7.0f, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+            g.setColour(cyan.withAlpha(0.30f + value * 0.18f));
+            g.strokePath(arc, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+            g.setColour(cyan);
+            g.strokePath(arc, juce::PathStrokeType(ringWidth, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+        }
     }
 
-    // Pale blue knob face, inset inside the luminous ring.
-    auto face = bounds.reduced(23.0f);
+    // Larger face for compact Mix/Output controls; Air controls remain inset within the ring.
+    auto face = compactControl ? bounds.reduced(5.0f) : bounds.reduced(23.0f);
     juce::ColourGradient faceGradient(juce::Colour(0xffffffff),
         face.getX() + face.getWidth() * 0.28f, face.getY() + face.getHeight() * 0.18f,
         juce::Colour(0xff7aa9d3), face.getRight(), face.getBottom(), true);
@@ -58,12 +64,13 @@ void AirLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, in
     g.fillEllipse(inner);
     const float pointerAngle = startAngle - juce::MathConstants<float>::pi * 0.25f
                                + value * juce::MathConstants<float>::pi * 1.5f;
-    const float pointerRadius = radius * 0.70f;
+    const float pointerRadius = compactControl ? face.getWidth() * 0.34f : radius * 0.70f;
     juce::Point<float> pointer(centre.x + std::cos(pointerAngle) * pointerRadius,
                                centre.y + std::sin(pointerAngle) * pointerRadius);
     g.setColour(cyan);
-    g.drawLine(centre.x, centre.y, pointer.x, pointer.y, 5.0f);
-    g.fillEllipse(pointer.x - 4.0f, pointer.y - 4.0f, 8.0f, 8.0f);
+    g.drawLine(centre.x, centre.y, pointer.x, pointer.y, compactControl ? 2.0f : 2.4f);
+    const float pointerDot = compactControl ? 3.0f : 4.0f;
+    g.fillEllipse(pointer.x - pointerDot, pointer.y - pointerDot, pointerDot * 2.0f, pointerDot * 2.0f);
     g.setColour(juce::Colour(0x55ffffff));
     g.fillEllipse(face.getX() + face.getWidth() * 0.18f,
                   face.getY() + face.getHeight() * 0.12f,
@@ -112,6 +119,7 @@ EC_AIRAudioProcessorEditor::EC_AIRAudioProcessorEditor(EC_AIRAudioProcessor& p):
 EC_AIRAudioProcessorEditor::~EC_AIRAudioProcessorEditor(){stopTimer();midAirSlider.setLookAndFeel(nullptr);highAirSlider.setLookAndFeel(nullptr);mixSlider.setLookAndFeel(nullptr);outputSlider.setLookAndFeel(nullptr);setLookAndFeel(nullptr);}
 void EC_AIRAudioProcessorEditor::setupKnob(juce::Slider& s,juce::Label& l,juce::Label& v,const juce::String& name)
 {
+    s.setName(name);
     s.setSliderStyle(juce::Slider::RotaryVerticalDrag);s.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
     s.setRotaryParameters(-juce::MathConstants<float>::halfPi,(juce::MathConstants<float>::pi * 1.5f),true);s.setLookAndFeel(&airLNF);addAndMakeVisible(s);
     l.setText(name,juce::dontSendNotification);l.setFont(juce::FontOptions((name=="Mid Air"||name=="High Air")?22.0f:11.0f,juce::Font::bold));l.setColour(juce::Label::textColourId,textDark);l.setJustificationType(juce::Justification::centred);addAndMakeVisible(l);
@@ -155,8 +163,8 @@ void EC_AIRAudioProcessorEditor::resized()
     titleLabel.setBounds(40,82,getWidth()-80,60);subtitleLabel.setBounds(40,145,getWidth()-80,32);
     midAirSlider.setBounds(116,185,268,268);highAirSlider.setBounds(536,185,268,268);
     midAirLabel.setBounds(96,470,308,40);highAirLabel.setBounds(516,470,308,40);midAirValue.setBounds(96,510,308,36);highAirValue.setBounds(516,510,308,36);
-    powerLabel.setBounds(48,568,54,28);powerButton.setBounds(104,568,54,28);bypassButton.setBounds(170,565,105,34);
-    mixSlider.setBounds(590,552,54,54);outputSlider.setBounds(760,552,54,54);
-    mixLabel.setBounds(560,610,114,20);outputLabel.setBounds(730,610,114,20);mixValue.setBounds(560,630,114,24);outputValue.setBounds(730,630,114,24);
+    powerLabel.setBounds(48,530,54,28);powerButton.setBounds(104,530,54,28);bypassButton.setBounds(170,527,105,34);
+    mixSlider.setBounds(590,514,54,54);outputSlider.setBounds(760,514,54,54);
+    mixLabel.setBounds(560,572,114,20);outputLabel.setBounds(730,572,114,20);mixValue.setBounds(560,592,114,24);outputValue.setBounds(730,592,114,24);
     footerLabel.setBounds(30,660,getWidth()-60,22);
 }
