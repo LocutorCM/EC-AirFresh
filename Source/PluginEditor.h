@@ -5,8 +5,11 @@ class AirLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     AirLookAndFeel();
+    void setAnimationPhase(float phase) noexcept { animationPhase = phase; }
     void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+private:
+    float animationPhase = 0.0f;
 };
 class EC_AIRAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
