@@ -9,7 +9,7 @@ public:
     void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
 private:
-    float animationPhase = 0.0f;
+    float animationPhase = 0.0f; // independent visual animation clock
 };
 class EC_AIRAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
